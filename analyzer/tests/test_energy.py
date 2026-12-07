@@ -4,7 +4,7 @@ import soundfile as sf
 
 from energy import EnergyWeights
 from pipeline import analyze
-from tests.synth import DEMO_SEGMENTS, SR, make_talk
+from tests.synth import DEMO_SEGMENTS, EMPHASIS, HESITANT, OPENING, SR, UNSETTLED, make_talk
 from transcribe import JsonTranscriber
 
 
@@ -17,46 +17,60 @@ def run_demo(tmp_path, weights=None):
     return analyze(str(wav), JsonTranscriber(str(wj)), weights)
 
 
+def seg(res, text):
+    return next(s for s in res.segments if s.text == text)
+
+
 def test_emphasized_segment_scores_highest(tmp_path):
     res = run_demo(tmp_path)
     assert len(res.segments) == len(DEMO_SEGMENTS)
-    top = max(res.segments, key=lambda s: s.energy)
-    assert "一番伝えたい" in top.text
+    top = max(res.segments, key=lambda s: s.heat)
+    assert top.text == EMPHASIS
     assert "high-energy" in top.tags
-    assert top.energy > 0.8
+    assert top.heat > 0.8
     f = top.features
     assert f.pitch_range > 6 and f.pitch_level > 1.5  # 合成時の +3半音・9半音幅を概ね検出
 
 
-def test_hesitant_segment_scores_lowest(tmp_path):
+def test_formulaic_opening_is_damped(tmp_path):
+    s = seg(run_demo(tmp_path), OPENING)
+    assert s.energy > 0.8            # 声の勢いはある
+    assert "formulaic" in s.tags
+    assert "high-energy" not in s.tags
+    assert s.heat < 0.5
+
+
+def test_loud_but_hesitant_is_unsettled(tmp_path):
+    s = seg(run_demo(tmp_path), UNSETTLED)
+    assert s.energy > 0.8            # 声の勢いはある
+    assert s.features.filler_count == 3  # えー、こう、まあ（「こういう」は数えない）
+    assert "unsettled" in s.tags
+    assert "high-energy" not in s.tags
+    assert s.heat < 0.65
+
+
+def test_quiet_hesitant_segment_scores_lowest(tmp_path):
     res = run_demo(tmp_path)
-    low = min(res.segments, key=lambda s: s.energy)
-    assert "えーと" in low.text
+    low = min(res.segments, key=lambda s: s.heat)
+    assert low.text == HESITANT
     assert "hesitant" in low.tags
-    assert low.energy < 0.2
+    assert low.heat < 0.2
 
 
 def test_normal_segments_stay_middle(tmp_path):
     res = run_demo(tmp_path)
-    normals = [s for s in res.segments if "一番" not in s.text and "えーと" not in s.text]
-    assert all(0.25 < s.energy < 0.75 for s in normals), [(s.text, s.energy) for s in normals]
-    assert not any("high-energy" in s.tags for s in normals)
+    special = {OPENING, UNSETTLED, EMPHASIS, HESITANT}
+    normals = [s for s in res.segments if s.text not in special]
+    assert all(0.25 < s.heat < 0.75 for s in normals), [(s.text, s.heat) for s in normals]
+    assert not any(s.tags for s in normals), [(s.text, s.tags) for s in normals]
 
 
-def test_weights_change_scores(tmp_path):
-    base = run_demo(tmp_path)
-    no_filler = run_demo(tmp_path, EnergyWeights(filler=0.0))
-    b = next(s for s in base.segments if "えーと" in s.text)
-    n = next(s for s in no_filler.segments if "えーと" in s.text)
-    assert n.energy > b.energy
+def test_hesitation_penalty_is_configurable(tmp_path):
+    base = seg(run_demo(tmp_path), UNSETTLED)
+    off = seg(run_demo(tmp_path, EnergyWeights(hesitation_penalty=0.0)), UNSETTLED)
+    assert off.heat > base.heat and off.heat == off.energy
 
 
 def test_result_is_json_serializable(tmp_path):
     res = run_demo(tmp_path)
     json.dumps(res.to_dict(), ensure_ascii=False)
-
-
-def test_tags_only_where_expected(tmp_path):
-    res = run_demo(tmp_path)
-    tagged = {s.text[:6]: s.tags for s in res.segments if s.tags}
-    assert set(tagged) == {"ここが一番伝", "えーと、あの"}, tagged

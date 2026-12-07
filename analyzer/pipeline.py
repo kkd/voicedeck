@@ -10,11 +10,11 @@ from transcribe import Transcriber
 
 
 def analyze(audio_path: str, transcriber: Transcriber,
-            weights: EnergyWeights | None = None) -> AnalysisResult:
+            weights: EnergyWeights | None = None, prompt: str | None = None) -> AnalysisResult:
     weights = weights or EnergyWeights()
     audio = load_audio(audio_path, SAMPLE_RATE)
     duration = len(audio) / SAMPLE_RATE
-    words, language = transcriber.transcribe(audio, SAMPLE_RATE)
+    words, language = transcriber.transcribe(audio, SAMPLE_RATE, prompt)
     segments = segment_words(words)
     tracks = ProsodyTracks(audio, SAMPLE_RATE)
     compute_features(segments, tracks, duration)

@@ -51,14 +51,22 @@ def make_talk(segs: list[SynthSeg], base_f0: float = 140.0, seed: int = 0
 
 
 NORMAL = "今日はプロジェクトの進捗について説明します。"
+OPENING = "はい、ではですね、見方を変えるという点についてお話ししていきます。"
+UNSETTLED = "えー、こういう見方を、こう、型にはまって、まあ、見てみましょうという、"
+EMPHASIS = "ここが一番伝えたいことで、本当に大きな変化なんです！"
+HESITANT = "えーと、あのー、まあ、その部分は、えー、たぶん大丈夫かと。"
+
 DEMO_SEGMENTS = [
+    # 冒頭の決まり文句：声は張っているが熱ではない
+    SynthSeg(OPENING, f0_shift_st=2.0, f0_range_st=7.0, amp=0.25),
     SynthSeg(NORMAL),
     SynthSeg("まず背景として市場の状況を整理しておきます。"),
-    SynthSeg("ここが一番伝えたいことで、本当に大きな変化なんです！",
-             f0_shift_st=3.0, f0_range_st=9.0, amp=0.3, gap_before=1.5),
-    SynthSeg("次にスケジュールについて共有します。"),
-    SynthSeg("えーと、あのー、まあ、その部分は、えー、たぶん大丈夫かと。",
-             f0_shift_st=-1.0, f0_range_st=0.7, amp=0.05),
+    # 声は大きいが言葉を探している
+    SynthSeg(UNSETTLED, f0_shift_st=2.5, f0_range_st=8.0, amp=0.28),
+    SynthSeg("次にスケジュールについて共有します。", gap_before=0.8),
+    SynthSeg(EMPHASIS, f0_shift_st=3.0, f0_range_st=9.0, amp=0.3, gap_before=1.5),
+    SynthSeg("それから体制についても簡単に触れます。"),
+    SynthSeg(HESITANT, f0_shift_st=-1.0, f0_range_st=0.7, amp=0.05),
     SynthSeg("最後に今後の進め方をまとめます。"),
     SynthSeg("予算は前回の計画どおりで進めています。"),
 ]

@@ -15,7 +15,7 @@ from energy import EnergyWeights
 from pipeline import analyze
 from transcribe import FasterWhisperTranscriber
 
-DEFAULT_MODEL = os.environ.get("WHISPER_MODEL", "medium")
+DEFAULT_MODEL = os.environ.get("WHISPER_MODEL", "large-v3-turbo")
 app = FastAPI(title="VoiceDeck Analyzer")
 
 
@@ -34,6 +34,7 @@ async def analyze_endpoint(
     file: UploadFile = File(...),
     model: str = Form(DEFAULT_MODEL),
     weights: str | None = Form(None, description="EnergyWeights のJSON"),
+    prompt: str | None = Form(None, description="テーマや固有名詞（文字起こしのヒント）"),
 ) -> dict:
     w = EnergyWeights.from_dict(json.loads(weights)) if weights else EnergyWeights()
     suffix = os.path.splitext(file.filename or "")[1] or ".webm"
@@ -41,7 +42,7 @@ async def analyze_endpoint(
         tmp.write(await file.read())
         path = tmp.name
     try:
-        return analyze(path, get_transcriber(model), w).to_dict()
+        return analyze(path, get_transcriber(model), w, prompt).to_dict()
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     finally:

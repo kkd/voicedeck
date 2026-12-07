@@ -5,7 +5,7 @@ import numpy as np
 import parselmouth
 
 from models import Features, Segment
-from segmenter import count_fillers, strip_for_rate
+from segmenter import count_fillers, count_restarts, strip_for_rate
 
 HOP_SEC = 0.01
 
@@ -86,5 +86,7 @@ def compute_features(segments: list[Segment], tracks: ProsodyTracks, duration: f
             pause_before=float(min(max(seg.start - prev_end, 0.0), max_pause)),
             pause_after=float(min(max(next_start - seg.end, 0.0), max_pause)),
             filler_count=count_fillers(seg.text),
+            restart_count=count_restarts(seg.text),
+            gap_count=sum(1 for a, b in zip(seg.words, seg.words[1:]) if b.start - a.end >= 0.5),
             voiced_ratio=vr,
         )
