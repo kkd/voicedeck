@@ -18,6 +18,7 @@ import tempfile
 import numpy as np
 
 RATING_LABELS = {1: "熱なし", 2: "普通", 3: "熱あり"}
+PROMPT = "  この発話に熱は乗っていましたか？ 評価 [1=熱なし 2=普通 3=熱あり / r=もう一度 s=飛ばす q=終了] > "
 
 
 def labels_path(result_path: str) -> str:
@@ -87,30 +88,46 @@ def cmd_label(args) -> int:
         segments = json.load(f)["segments"]
     labels = load_labels(args.result)
     player = _player() if args.audio else None
-    if args.audio and not player:
-        print("再生コマンド（afplay/ffplay）が見つからないため、文字だけで評価します。", file=sys.stderr)
+    if not args.audio:
+        print("※ --audio が指定されていないため、音声は流れません。文字だけを見て評価します。\n")
+    elif not player:
+        print("※ 再生コマンド（afplay/ffplay）が見つからないため、文字だけを見て評価します。\n")
 
-    print("各発話を 1=熱なし 2=普通 3=熱あり で評価してください。"
-          "r=もう一度再生 s=飛ばす q=保存して終了\n（先入観を避けるため熱量は表示しません）\n")
-    for seg in segments:
-        if seg["id"] in labels and not args.redo:
-            continue
-        print(f"[{seg['id'] + 1}/{len(segments)}] {seg['start']:.1f}s  {seg['text']}")
+    todo = [s for s in segments if args.redo or s["id"] not in labels]
+    print("発話を1つずつ聞いて、熱が乗っていたかを評価します（全{}件、残り{}件）。".format(len(segments), len(todo)))
+    print("  1. 音声が流れ終わると「評価 [...] >」が出ます")
+    print("  2. 1=熱なし / 2=普通 / 3=熱あり のどれかを入力して Enter")
+    print("  3. 最後まで終わると、熱量との一致度が表示されます（q で途中保存して終了、次回は続きから）")
+    print("  ※ 先入観を避けるため、熱量の数値は表示しません\n")
+
+    for seg in todo:
+        dur = seg["end"] - seg["start"]
+        print(f"[{seg['id'] + 1}/{len(segments)}] {seg['start']:.1f}秒〜  {seg['text']}")
+        play = bool(player)
         while True:
-            if player:
+            if play:
+                print(f"  ▶ 再生中…（{dur:.1f}秒）", flush=True)
                 _play(args.audio, seg["start"], seg["end"], player)
-            ans = input("  評価> ").strip().lower()
+                play = False
+            ans = input(PROMPT).strip().lower()
             if ans in {"1", "2", "3"}:
                 labels[seg["id"]] = int(ans)
+                print(f"  → {RATING_LABELS[int(ans)]}\n")
                 break
             if ans == "s":
+                print("  → 飛ばしました\n")
                 break
             if ans == "q":
                 save_labels(args.result, labels)
-                print(f"→ {labels_path(args.result)}")
+                print(f"途中まで保存しました → {labels_path(args.result)}")
+                print("もう一度同じコマンドを実行すると続きから再開します。")
                 return 0
-            if ans != "r":
-                print("  1/2/3/r/s/q のいずれかを入力してください")
+            if ans == "r":
+                play = bool(player)
+                if not play:
+                    print("  （音声なしのため再生できません）")
+            else:
+                print("  1・2・3 のどれかを入力してください（r=もう一度聞く s=飛ばす q=終了）")
         save_labels(args.result, labels)
     print(f"\n→ {labels_path(args.result)}")
     return cmd_report(args)
